@@ -87,10 +87,6 @@ Configure the following values before running the application:
 
 Never commit actual credentials or secret values.
 
-## Testing
-
-A PowerShell script named `test-rate-limit.ps1`
-is provided to test the URL shortening rate limit.
 
 ## Future Deployment
 
@@ -99,4 +95,4 @@ will be added here.
 
 ## Author
 
-Your Name
+Jashanpreet Singh
