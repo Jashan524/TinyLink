@@ -26,6 +26,7 @@ import {
 } from "recharts";
 
 import api from "../services/api";
+import { BACKEND_BASE_URL } from "../config";
 
 // Convert 24-hour time into 12-hour display format.
 // Example: 18:00 -> 6 PM
@@ -214,7 +215,7 @@ function Analytics() {
   const copyShortUrl = async () => {
     try {
       await navigator.clipboard.writeText(
-        `http://localhost:8080/api/${shortCode}`
+        `${BACKEND_BASE_URL}/api/${shortCode}`
       );
 
       setCopied(true);

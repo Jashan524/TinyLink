@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import api from "../services/api";
+import { BACKEND_BASE_URL } from "../config";
 
 function Dashboard() {
   const [urls, setUrls] = useState([]);
@@ -142,7 +143,7 @@ function Dashboard() {
 
   // Copy URL
   const copyUrl = async (shortCode) => {
-    const shortUrl = `http://localhost:8080/api/${shortCode}`;
+    const shortUrl = `${BACKEND_BASE_URL}/api/${shortCode}`;
 
     try {
       await navigator.clipboard.writeText(shortUrl);
@@ -402,7 +403,7 @@ function Dashboard() {
                       {/* Short Code */}
                       <td className="px-6 py-4">
                         <a
-                          href={`http://localhost:8080/api/${url.shortCode}`}
+                          href={`${BACKEND_BASE_URL}/api/${url.shortCode}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center bg-blue-50 text-blue-700 font-semibold px-3 py-1.5 rounded-lg hover:bg-blue-100 transition"
@@ -598,7 +599,7 @@ function Dashboard() {
                 />
 
                 <span className="min-w-0 flex-1 truncate text-sm font-bold text-blue-700">
-                  localhost:8080/api/{urlToDelete.shortCode}
+                  {`${BACKEND_BASE_URL}/api/${urlToDelete.shortCode}`}
                 </span>
 
                 <button

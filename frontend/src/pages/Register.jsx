@@ -15,6 +15,7 @@ import {
 import toast from "react-hot-toast";
 
 import api from "../services/api";
+import { BACKEND_BASE_URL } from "../config";
 import { useAuth } from "../context/useAuth";
 import GitHubLogo from "../components/GitHubLogo";
 
@@ -144,12 +145,9 @@ function Register() {
     }
   };
 
-  const backendUrl =
-    import.meta.env.VITE_BACKEND_BASE_URL || "http://localhost:8080";
-
   const handleSocialLogin = (provider) => {
     window.location.assign(
-      `${backendUrl}/oauth2/authorization/${provider}`
+      `${BACKEND_BASE_URL}/oauth2/authorization/${provider}`
     );
   };
 
