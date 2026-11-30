@@ -1,9 +1,9 @@
-// Centralized backend URLs.
-// Local development uses localhost; Vercel uses the VITE_* environment variables.
-export const BACKEND_BASE_URL = (
+const BACKEND_URL = (
   import.meta.env.VITE_BACKEND_BASE_URL || "http://localhost:8080"
-).replace(/\\/$/, "");
+).replace(/\/$/, "");
 
 export const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || `${BACKEND_BASE_URL}/api`
-).replace(/\\/$/, "");
+  import.meta.env.VITE_API_BASE_URL || `${BACKEND_URL}/api`
+).replace(/\/$/, "");
+
+export const BACKEND_BASE_URL = BACKEND_URL;
