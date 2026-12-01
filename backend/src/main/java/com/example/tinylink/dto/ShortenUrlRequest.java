@@ -29,7 +29,7 @@ public class ShortenUrlRequest {
 
     @Pattern(
             regexp = "^(?:[a-zA-Z0-9_-]{3,30})?$",
-            message = "Custom alias must contain 3-30 characters (letters, numbers, hyphens or underscores)"
+            message = "Custom alias must contain 3-30 characters (letters, numbers, hyphens or underscores). No spaces allowed"
     )
     private String customAlias;
 
