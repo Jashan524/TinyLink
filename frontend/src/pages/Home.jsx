@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import {
   Link2,
@@ -71,7 +70,9 @@ function Home() {
       parsedUrl = new URL(trimmedUrl);
     } catch {
       setValidationError(
-        trimmedUrl ? "Please enter a valid URL, including https://" : "Please enter the long URL you want to shorten."
+        trimmedUrl
+          ? "Please enter a valid URL, including https://"
+          : "Please enter the long URL you want to shorten.",
       );
       return;
     }
@@ -102,21 +103,32 @@ function Home() {
         },
         {
           headers: guestId ? { "X-Guest-Id": guestId } : {},
-        }
+        },
       );
 
       const data = response.data;
       setReused(Boolean(data.reused));
-      toast.success(
-        data.reused ? "Your existing short URL has been reused." : "Short URL created successfully!",
-        { duration: 3000 }
-      );
+      if (data.reused) {
+        toast(
+          "This URL already exists! Your existing short link is being reused.",
+          {
+            icon: "⚠️",
+            duration: 4000,
+            style: {
+              background: "#fff7ed",
+              color: "#9a3412",
+              border: "1px solid #fed7aa",
+            },
+          },
+        );
+      } else {
+        toast.success("Short URL created successfully!", {
+          duration: 3000,
+        });
+      }
 
       const generatedUrl =
-        data.shortUrl ||
-        data.shortenedUrl ||
-        data.shortLink ||
-        data.shortCode;
+        data.shortUrl || data.shortenedUrl || data.shortLink || data.shortCode;
 
       if (!generatedUrl) {
         throw new Error("Short URL field was not found in the API response.");
@@ -125,14 +137,14 @@ function Home() {
       setShortUrl(
         generatedUrl.startsWith("http")
           ? generatedUrl
-          : `${window.location.origin}/${generatedUrl}`
+          : `${window.location.origin}/${generatedUrl}`,
       );
     } catch (err) {
       setError(
         err.response?.data?.message ||
           err.response?.data?.error ||
           err.message ||
-          "Unable to shorten URL"
+          "Unable to shorten URL",
       );
     } finally {
       setLoading(false);
@@ -156,7 +168,6 @@ function Home() {
   return (
     <main className="flex min-h-full items-center justify-center bg-gradient-to-br from-slate-50 via-white to-blue-50/50 px-5 py-10">
       <section className="mx-auto w-full max-w-5xl text-center">
-
         {/* Badge */}
         <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-blue-100 bg-white px-4 py-2 text-sm font-medium text-blue-700 shadow-sm">
           <Sparkles size={16} className="text-blue-500" />
@@ -173,8 +184,8 @@ function Home() {
 
         {/* Description */}
         <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-slate-500">
-          Create short, memorable links and track their performance
-          with TinyLink.
+          Create short, memorable links and track their performance with
+          TinyLink.
         </p>
 
         {/* Form */}
@@ -208,11 +219,21 @@ function Home() {
             </div>
 
             {validationError && (
-              <div role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-gradient-to-r from-rose-50 to-red-50 px-4 py-3 shadow-sm">
-                <AlertCircle size={18} className="mt-0.5 shrink-0 text-rose-600" />
+              <div
+                role="alert"
+                className="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-gradient-to-r from-rose-50 to-red-50 px-4 py-3 shadow-sm"
+              >
+                <AlertCircle
+                  size={18}
+                  className="mt-0.5 shrink-0 text-rose-600"
+                />
                 <div>
-                  <p className="text-sm font-semibold text-rose-700">Check your URL</p>
-                  <p className="mt-0.5 text-xs leading-5 text-rose-600">{validationError}</p>
+                  <p className="text-sm font-semibold text-rose-700">
+                    Check your URL
+                  </p>
+                  <p className="mt-0.5 text-xs leading-5 text-rose-600">
+                    {validationError}
+                  </p>
                 </div>
               </div>
             )}
@@ -240,9 +261,7 @@ function Home() {
               <label className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
                 <Clock size={15} className="text-slate-400" />
                 Expiration date
-                <span className="font-normal text-slate-400">
-                  (Optional)
-                </span>
+                <span className="font-normal text-slate-400">(Optional)</span>
               </label>
 
               <input
@@ -294,40 +313,49 @@ function Home() {
               </div>
 
               <div className="px-5 py-4">
-                <p className="text-sm leading-6 text-slate-600">
-                  {error}
-                </p>
+                <p className="text-sm leading-6 text-slate-600">{error}</p>
               </div>
             </div>
           )}
 
           {/* Success Result Card */}
           {shortUrl && (
-            <div className={`mt-6 overflow-hidden rounded-2xl border bg-white shadow-lg ${
-              reused
-                ? "border-blue-200 shadow-blue-100/50"
-                : "border-emerald-200 shadow-emerald-100/50"
-            }`}>
-
-              {/* Success / Existing URL Header */}
-              <div className={`flex items-center gap-3 border-b px-5 py-4 ${
+            <div
+              className={`mt-6 overflow-hidden rounded-2xl border bg-white shadow-lg ${
                 reused
-                  ? "border-blue-100 bg-gradient-to-r from-blue-50 to-indigo-50"
-                  : "border-emerald-100 bg-gradient-to-r from-emerald-50 to-teal-50"
-              }`}>
-                <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                  ? "border-blue-200 shadow-blue-100/50"
+                  : "border-emerald-200 shadow-emerald-100/50"
+              }`}
+            >
+              {/* Success / Existing URL Header */}
+              <div
+                className={`flex items-center gap-3 border-b px-5 py-4 ${
                   reused
-                    ? "bg-blue-100 text-blue-600"
-                    : "bg-emerald-100 text-emerald-600"
-                }`}>
+                    ? "border-blue-100 bg-gradient-to-r from-blue-50 to-indigo-50"
+                    : "border-emerald-100 bg-gradient-to-r from-emerald-50 to-teal-50"
+                }`}
+              >
+                <div
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                    reused
+                      ? "bg-blue-100 text-blue-600"
+                      : "bg-emerald-100 text-emerald-600"
+                  }`}
+                >
                   {reused ? <Info size={23} /> : <CheckCircle2 size={23} />}
                 </div>
 
                 <div>
-                  <p className={`font-bold ${reused ? "text-blue-800" : "text-emerald-800"}`}>
-                    {reused ? "Your existing short URL is ready!" : "Your short URL is ready!"}
+                  <p
+                    className={`font-bold ${reused ? "text-blue-800" : "text-emerald-800"}`}
+                  >
+                    {reused
+                      ? "Your existing short URL is ready!"
+                      : "Your short URL is ready!"}
                   </p>
-                  <p className={`mt-0.5 text-xs ${reused ? "text-blue-600" : "text-emerald-600"}`}>
+                  <p
+                    className={`mt-0.5 text-xs ${reused ? "text-blue-600" : "text-emerald-600"}`}
+                  >
                     {reused
                       ? "You've already shortened this URL. We've reused your existing link."
                       : "Your link has been successfully created."}
@@ -335,11 +363,13 @@ function Home() {
                 </div>
 
                 <div className="ml-auto">
-                  <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                    reused
-                      ? "bg-blue-100 text-blue-700"
-                      : "bg-emerald-100 text-emerald-700"
-                  }`}>
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                      reused
+                        ? "bg-blue-100 text-blue-700"
+                        : "bg-emerald-100 text-emerald-700"
+                    }`}
+                  >
                     {reused ? "Existing" : "Success"}
                   </span>
                 </div>
@@ -353,10 +383,7 @@ function Home() {
 
                 <div className="flex flex-col gap-3 sm:flex-row">
                   <div className="flex min-w-0 flex-1 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 transition hover:border-blue-200">
-                    <Link2
-                      size={19}
-                      className="shrink-0 text-blue-600"
-                    />
+                    <Link2 size={19} className="shrink-0 text-blue-600" />
 
                     <input
                       readOnly
@@ -428,7 +455,6 @@ function Home() {
             </Link>
           </div>
         )}
-
       </section>
     </main>
   );

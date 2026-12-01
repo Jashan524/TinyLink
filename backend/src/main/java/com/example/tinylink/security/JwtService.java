@@ -22,7 +22,8 @@ public class JwtService {
     private long expirationMs;
 
     private SecretKey signingKey() {
-        return Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret));
+        byte[] keyBytes = Decoders.BASE64.decode(secret.trim());
+        return Keys.hmacShaKeyFor(keyBytes);
     }
 
     public String generateToken(UserDetails userDetails) {

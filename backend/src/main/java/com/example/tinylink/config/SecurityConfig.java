@@ -103,7 +103,7 @@ public class SecurityConfig {
                         .successHandler(oauth2LoginSuccessHandler)
                         .failureHandler((request, response, exception) -> {
                             response.sendRedirect(
-                                    frontendUrl + "/error?type=oauth"
+                                    frontendUrl + "/error?status=401&type=oauth"
                             );
                         })
                 )

@@ -16,6 +16,7 @@ import Dashboard from "./pages/Dashboard";
 import Analytics from "./pages/Analytics";
 import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
+import Error from "./pages/Error";
 
 function App() {
   return (
@@ -23,7 +24,6 @@ function App() {
       <AuthProvider>
         <div className="min-h-screen flex flex-col">
 
-          {/* Global Toast Notifications */}
           <Toaster
             position="bottom-left"
             reverseOrder={false}
@@ -57,30 +57,45 @@ function App() {
           <main className="flex-1">
             <Routes>
               <Route path="/" element={<Home />} />
+
               <Route path="/login" element={<Login />} />
-              <Route path="/forgot-password" element={<ForgotPassword />} />
-              <Route path="/reset-password" element={<ResetPassword />} />
-              <Route path="/oauth2/callback" element={<OAuthCallback />} />
               <Route path="/register" element={<Register />} />
 
+              <Route
+                path="/forgot-password"
+                element={<ForgotPassword />}
+              />
+
+              <Route
+                path="/reset-password"
+                element={<ResetPassword />}
+              />
+
+              {/* OAuth2 callback */}
+              <Route
+                path="/oauth2/callback"
+                element={<OAuthCallback />}
+              />
+
+              {/* Custom error page */}
+              <Route path="/error" element={<Error />} />
+
+              {/* Protected routes */}
               <Route element={<ProtectedRoute />}>
-                <Route path="/dashboard" element={<Dashboard />} />
+                <Route
+                  path="/dashboard"
+                  element={<Dashboard />}
+                />
+
                 <Route
                   path="/analytics/:shortCode"
                   element={<Analytics />}
                 />
               </Route>
 
-              <Route
-                path="*"
-                element={
-                  <div className="flex min-h-[60vh] items-center justify-center">
-                    <h1 className="text-3xl font-bold">
-                      404 - Page Not Found
-                    </h1>
-                  </div>
-                }
-              />
+              {/* Unknown routes */}
+              <Route path="*" element={<Error />} />
+
             </Routes>
           </main>
 

@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Copy,
   Trash2,
@@ -24,6 +24,8 @@ function Dashboard() {
 
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const latestRequestRef = useRef(0);
+  const searchTermRef = useRef("");
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -49,44 +51,56 @@ function Dashboard() {
     return () => clearTimeout(timer);
   }, [searchTerm]);
 
-  // Fetch URLs
+  // Fetch URLs. Ignore stale responses so an older search cannot overwrite a newer one.
   const fetchUrls = useCallback(async () => {
+    const currentSearch = debouncedSearch;
+
+    // While the debounce timer is pending, do not fetch results for the previous term.
+    if (searchTermRef.current.trim() !== currentSearch) return;
+
+    const requestId = ++latestRequestRef.current;
+
     try {
       const response = await api.get("/urls", {
         params: {
           page,
           size: 10,
-          search: debouncedSearch || undefined,
+          search: currentSearch || undefined,
         },
       });
 
-      const data = response.data;
+      if (
+        requestId !== latestRequestRef.current ||
+        searchTermRef.current.trim() !== currentSearch
+      ) {
+        return;
+      }
 
+      const data = response.data;
       setUrls(data.content || data.urls || []);
       setTotalPages(data.totalPages || 0);
       setError("");
-
     } catch (err) {
-      // Clear old data when API request fails
+      if (requestId !== latestRequestRef.current) return;
+
       setUrls([]);
       setTotalPages(0);
-
       setError(
         err.response?.data?.message ||
         err.response?.data?.error ||
         "Unable to fetch URLs"
       );
     } finally {
-      setLoading(false);
+      if (requestId === latestRequestRef.current) {
+        setLoading(false);
+      }
     }
   }, [page, debouncedSearch]);
 
-  // Fetch URLs and refresh click counts
+  // Fetch URLs and refresh click counts.
   useEffect(() => {
     fetchUrls();
-
     const interval = setInterval(fetchUrls, 3000);
-
     return () => clearInterval(interval);
   }, [fetchUrls]);
 
@@ -262,7 +276,12 @@ function Dashboard() {
                     type="search"
                     value={searchTerm}
                     onChange={(e) => {
-                      setSearchTerm(e.target.value);
+                      const value = e.target.value;
+                      searchTermRef.current = value;
+                      // Invalidate any request started for the previous search term.
+                      latestRequestRef.current += 1;
+                      setSearchTerm(value);
+                      setUrls([]);
                       setLoading(true);
                     }}
                     placeholder="Search original URL..."
