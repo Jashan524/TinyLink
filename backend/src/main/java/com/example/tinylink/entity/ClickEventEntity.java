@@ -36,6 +36,8 @@ public class ClickEventEntity {
 
     @PrePersist
     public void onCreate() {
-        timestamp = LocalDateTime.now(ZoneId.of("Asia/Kolkata"));
+        if (timestamp == null) {
+            timestamp = LocalDateTime.now(ZoneId.of("Asia/Kolkata"));
+        }
     }
 }

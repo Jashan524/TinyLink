@@ -384,9 +384,18 @@ public class UrlShortenerService {
         clickEvent.setUserAgent(userAgent);
         clickEvent.setReferrer(referrer);
 
-        clickEventRepository.save(clickEvent);
+        // Store the click time explicitly as India Standard Time.
+        clickEvent.setTimestamp(
+                LocalDateTime.now(ZoneId.of("Asia/Kolkata"))
+        );
 
-        log.debug("Recorded click for short code: {}", shortCode);
+        ClickEventEntity savedClick = clickEventRepository.save(clickEvent);
+
+        log.info(
+                "Saved click timestamp (IST) for {}: {}",
+                shortCode,
+                savedClick.getTimestamp()
+        );
     }
 
     // URL statistics
