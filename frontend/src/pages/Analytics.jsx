@@ -28,85 +28,26 @@ import {
 import api from "../services/api";
 import { BACKEND_BASE_URL } from "../config";
 
-// Convert 24-hour time into 12-hour display format.
-// Example: 18:00 -> 6 PM
-function formatHour(hour) {
-  const value = Number(hour);
-
-  if (Number.isNaN(value) || value < 0 || value > 23) {
-    return String(hour);
-  }
-
-  if (value === 0) return "12 AM";
-  if (value < 12) return `${value} AM`;
-  if (value === 12) return "12 PM";
-
-  return `${value - 12} PM`;
-}
-
-// Extract hour from values such as "18:00" or "2026-11-26T18:13:43".
-function extractHour(value) {
-  const match = String(value).match(/(?:T|\b)(\d{1,2}):\d{2}/);
-
-  if (match) {
-    const hour = Number(match[1]);
-    return hour >= 0 && hour <= 23 ? hour : null;
-  }
-
-  const numericHour = Number(value);
-
-  if (Number.isInteger(numericHour) && numericHour >= 0 && numericHour <= 23) {
-    return numericHour;
-  }
-
-  return null;
-}
-
-// Create a complete 24-hour chart without changing backend hour values.
+// The backend sends 24 chronological hourly buckets.
+// Labels are already formatted in IST, for example: "02 Dec, 11 PM".
 function normalizeChartData(analytics) {
-  const rawData =
-    analytics?.clicksByHour ??
-    analytics?.clicksPerHour ??
-    [];
+  const rawData = analytics?.clicksByHour ?? analytics?.clicksPerHour ?? [];
 
-  const hourlyCounts = {};
-
-  // Handle backend object/map
   if (rawData && !Array.isArray(rawData) && typeof rawData === "object") {
-    Object.entries(rawData).forEach(([hourLabel, count]) => {
-      const hour = extractHour(hourLabel);
-
-      if (hour !== null) {
-        hourlyCounts[hour] =
-          (hourlyCounts[hour] || 0) + Number(count || 0);
-      }
-    });
+    return Object.entries(rawData).map(([hourLabel, count]) => ({
+      hour: hourLabel,
+      clicks: Number(count || 0),
+    }));
   }
 
-  // Handle backend array
   if (Array.isArray(rawData)) {
-    rawData.forEach((item) => {
-      const hour = extractHour(
-        item.hour ?? item.label ?? item.timestamp
-      );
-
-      if (hour !== null) {
-        const count = Number(
-          item.clicks ?? item.count ?? item.total ?? 0
-        );
-
-        hourlyCounts[hour] =
-          (hourlyCounts[hour] || 0) + count;
-      }
-    });
+    return rawData.map((item) => ({
+      hour: item.hour ?? item.label ?? item.timestamp ?? "Unknown",
+      clicks: Number(item.clicks ?? item.count ?? item.total ?? 0),
+    }));
   }
 
-  // Always return all 24 hours
-  return Array.from({ length: 24 }, (_, hour) => ({
-    hour: formatHour(hour),
-    clicks: hourlyCounts[hour] || 0,
-    hourNumber: hour,
-  }));
+  return [];
 }
 
 // Format backend LocalDateTime strings without timezone shifting.
@@ -435,13 +376,13 @@ function Analytics() {
               </div>
 
               <p className="mt-2 text-sm text-slate-500">
-                See when your shortened link receives clicks.
+                Hourly click activity for the last 24 hours (India Standard Time).
               </p>
             </div>
 
             <div className="inline-flex items-center gap-2 self-start rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700">
               <Clock3 size={14} />
-              24-hour overview
+              Rolling last 24 hours
             </div>
           </div>
 
@@ -515,8 +456,8 @@ function Analytics() {
 
           <div className="border-t border-slate-100 bg-slate-50/70 px-5 py-3">
             <p className="text-xs text-slate-500">
-              Hour labels use the hour values supplied by your backend.
-              No additional timezone conversion is applied.
+              Shows the rolling last 24 hours. All hourly labels are supplied
+              by the backend in India Standard Time (IST).
             </p>
           </div>
         </div>

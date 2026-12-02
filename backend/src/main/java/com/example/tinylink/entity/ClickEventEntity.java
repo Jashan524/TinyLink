@@ -6,6 +6,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 @Entity
 @Table(name = "click_events")
@@ -35,6 +36,6 @@ public class ClickEventEntity {
 
     @PrePersist
     public void onCreate() {
-        timestamp = LocalDateTime.now();
+        timestamp = LocalDateTime.now(ZoneId.of("Asia/Kolkata"));
     }
 }

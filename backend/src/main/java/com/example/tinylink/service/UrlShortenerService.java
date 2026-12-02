@@ -26,6 +26,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -454,11 +458,47 @@ public class UrlShortenerService {
                         Collectors.summingInt(e -> 1)
                 ));
 
-        Map<String, Integer> clicksByHour = clicks.stream()
-                .collect(Collectors.groupingBy(
-                        c -> c.getTimestamp().getHour() + ":00",
-                        Collectors.summingInt(e -> 1)
-                ));
+        // Build exactly 24 one-hour buckets for the rolling last 24 hours,
+        // using India Standard Time. Each bucket is anchored to the exact
+        // cutoff time (now minus 24 hours), not to midnight or the hour boundary.
+        ZoneId indiaZone = ZoneId.of("Asia/Kolkata");
+        LocalDateTime nowInIndia = LocalDateTime.now(indiaZone);
+        LocalDateTime windowStart = nowInIndia.minusHours(24);
+
+        Map<LocalDateTime, Integer> hourlyCounts = new LinkedHashMap<>();
+
+        for (int i = 0; i < 24; i++) {
+            hourlyCounts.put(windowStart.plusHours(i), 0);
+        }
+
+        for (ClickEventEntity click : clicks) {
+            LocalDateTime timestamp = click.getTimestamp();
+
+            if (timestamp == null
+                    || timestamp.isBefore(windowStart)
+                    || timestamp.isAfter(nowInIndia)) {
+                continue;
+            }
+
+            long bucketIndex = Duration.between(windowStart, timestamp).toHours();
+
+            if (bucketIndex >= 0 && bucketIndex < 24) {
+                LocalDateTime bucketStart = windowStart.plusHours(bucketIndex);
+                hourlyCounts.put(
+                        bucketStart,
+                        hourlyCounts.get(bucketStart) + 1
+                );
+            }
+        }
+
+        DateTimeFormatter hourLabelFormatter =
+                DateTimeFormatter.ofPattern("dd MMM, h:mm a", Locale.ENGLISH);
+
+        Map<String, Integer> clicksByHour = new LinkedHashMap<>();
+
+        hourlyCounts.forEach((hour, count) ->
+                clicksByHour.put(hour.format(hourLabelFormatter), count)
+        );
 
         Map<String, Integer> clicksByDay = clicks.stream()
                 .collect(Collectors.groupingBy(
