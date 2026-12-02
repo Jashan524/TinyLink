@@ -220,9 +220,6 @@ function Analytics() {
     stats?.createdAt ??
     analytics?.createdAt;
 
-  const originalUrl =
-    stats?.originalUrl ??
-    analytics?.originalUrl;
 
   const maxClicks = Math.max(
     ...chartData.map((item) => item.clicks),
@@ -267,9 +264,6 @@ function Analytics() {
                   {shortCode}
                 </p>
 
-                <p className="mt-1 break-all text-sm text-slate-500">
-                  {originalUrl || "Original URL not available"}
-                </p>
               </div>
 
               <button

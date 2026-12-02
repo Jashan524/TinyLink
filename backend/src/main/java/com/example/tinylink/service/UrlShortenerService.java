@@ -467,17 +467,24 @@ public class UrlShortenerService {
                         Collectors.summingInt(e -> 1)
                 ));
 
-        // Build exactly 24 one-hour buckets for the rolling last 24 hours,
-        // using India Standard Time. Each bucket is anchored to the exact
-        // cutoff time (now minus 24 hours), not to midnight or the hour boundary.
+        // Build 24 clock-hour buckets in IST, including the current hour.
+        // The exact rolling cutoff is still now - 24 hours, so clicks older
+        // than 24 hours are excluded even when they fall in the first bucket.
         ZoneId indiaZone = ZoneId.of("Asia/Kolkata");
         LocalDateTime nowInIndia = LocalDateTime.now(indiaZone);
         LocalDateTime windowStart = nowInIndia.minusHours(24);
 
+        LocalDateTime currentHour = nowInIndia
+                .withMinute(0)
+                .withSecond(0)
+                .withNano(0);
+
+        LocalDateTime firstHour = currentHour.minusHours(23);
+
         Map<LocalDateTime, Integer> hourlyCounts = new LinkedHashMap<>();
 
         for (int i = 0; i < 24; i++) {
-            hourlyCounts.put(windowStart.plusHours(i), 0);
+            hourlyCounts.put(firstHour.plusHours(i), 0);
         }
 
         for (ClickEventEntity click : clicks) {
@@ -489,19 +496,21 @@ public class UrlShortenerService {
                 continue;
             }
 
-            long bucketIndex = Duration.between(windowStart, timestamp).toHours();
+            LocalDateTime clickHour = timestamp
+                    .withMinute(0)
+                    .withSecond(0)
+                    .withNano(0);
 
-            if (bucketIndex >= 0 && bucketIndex < 24) {
-                LocalDateTime bucketStart = windowStart.plusHours(bucketIndex);
+            if (hourlyCounts.containsKey(clickHour)) {
                 hourlyCounts.put(
-                        bucketStart,
-                        hourlyCounts.get(bucketStart) + 1
+                        clickHour,
+                        hourlyCounts.get(clickHour) + 1
                 );
             }
         }
 
         DateTimeFormatter hourLabelFormatter =
-                DateTimeFormatter.ofPattern("dd MMM, h:mm a", Locale.ENGLISH);
+                DateTimeFormatter.ofPattern("dd MMM, h a", Locale.ENGLISH);
 
         Map<String, Integer> clicksByHour = new LinkedHashMap<>();
 
