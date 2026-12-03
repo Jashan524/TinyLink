@@ -21,8 +21,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -34,7 +37,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ThreadLocalRandom;
+import java.net.URI;
+import java.security.SecureRandom;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -62,6 +67,16 @@ public class UrlShortenerService {
 
     private static final String BASE_62_CHARS =
             "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final Duration URL_LOCK_TTL = Duration.ofSeconds(60);
+    private static final long URL_LOCK_WAIT_MILLIS = 2_000L;
+    private static final long URL_LOCK_RETRY_MILLIS = 50L;
+    private static final DefaultRedisScript<Long> RELEASE_LOCK_SCRIPT =
+            new DefaultRedisScript<>(
+                    "if redis.call('get', KEYS[1]) == ARGV[1] then " +
+                    "return redis.call('del', KEYS[1]) else return 0 end",
+                    Long.class
+            );
 
     // Create a guest URL (keeps the existing service method compatible).
     @Transactional
@@ -91,6 +106,7 @@ public class UrlShortenerService {
             String email,
             String guestId
     ) {
+        validateOriginalUrl(request.getOriginalUrl());
         UserEntity user = null;
 
         if (email != null && !email.isBlank()) {
@@ -122,6 +138,7 @@ public class UrlShortenerService {
             String email,
             String guestId
     ) {
+        validateOriginalUrl(request.getOriginalUrl());
         UserEntity user = null;
 
         if (email != null && !email.isBlank()) {
@@ -239,8 +256,7 @@ public class UrlShortenerService {
         StringBuilder sb = new StringBuilder(shortCodeLength);
 
         for (int i = 0; i < shortCodeLength; i++) {
-            int index = ThreadLocalRandom.current()
-                    .nextInt(BASE_62_CHARS.length());
+            int index = SECURE_RANDOM.nextInt(BASE_62_CHARS.length());
 
             sb.append(BASE_62_CHARS.charAt(index));
         }
@@ -306,47 +322,168 @@ public class UrlShortenerService {
         try {
             redisTemplate.delete("url:" + shortCode);
         } catch (Exception e) {
-            log.warn(
-                    "Failed to delete cached URL for {}: {}",
-                    shortCode,
-                    e.getMessage()
+            log.error("Failed to invalidate cached URL for {}", shortCode, e);
+            // Deletion/expiry cleanup runs inside a DB transaction. Propagating
+            // the failure prevents marking a URL inactive while a stale cache
+            // entry may still be served by cache-first redirects.
+            throw new IllegalStateException(
+                    "Unable to invalidate cached URL; URL state was not changed",
+                    e
             );
         }
     }
 
-    // Find original URL: Redis first, then MySQL
+    // Cache-first lookup. A distributed per-short-code lock serializes cache
+    // misses with deletion, preventing a stale DB read from repopulating Redis
+    // after a delete has invalidated the cache.
     @Transactional(readOnly = true)
     public Optional<String> getOriginalUrl(String shortCode) {
-
-        Optional<UrlEntity> optionalUrl =
-                urlRepository.findByShortCode(shortCode);
-
-        if (optionalUrl.isEmpty()) {
-            deleteCacheUrl(shortCode);
-            return Optional.empty();
-        }
-
-        UrlEntity url = optionalUrl.get();
-
-        // Check database status even if Redis contains the URL.
-        if (!url.isActive() || isExpired(url)) {
-            deleteCacheUrl(shortCode);
-            return Optional.empty();
-        }
-
         String cachedUrl = getCachedUrl(shortCode);
-
         if (cachedUrl != null) {
             return Optional.of(cachedUrl);
         }
 
-        cacheUrl(
-                shortCode,
-                url.getOriginalUrl(),
-                url.getExpiresAt()
-        );
+        String lockKey = urlLockKey(shortCode);
+        String lockToken = acquireUrlLock(shortCode, false);
 
+        // If Redis is unavailable or busy, preserve redirect availability by
+        // reading MySQL without writing to cache. This avoids unsafe cache fill.
+        if (lockToken == null) {
+            return findActiveOriginalUrl(shortCode, false);
+        }
+
+        try {
+            // Another request may have populated the cache while we waited.
+            cachedUrl = getCachedUrl(shortCode);
+            if (cachedUrl != null) {
+                return Optional.of(cachedUrl);
+            }
+            return findActiveOriginalUrl(shortCode, true);
+        } finally {
+            releaseUrlLock(lockKey, lockToken);
+        }
+    }
+
+    private Optional<String> findActiveOriginalUrl(
+            String shortCode,
+            boolean populateCache
+    ) {
+        Optional<UrlEntity> optionalUrl = urlRepository.findByShortCode(shortCode);
+        if (optionalUrl.isEmpty()) {
+            return Optional.empty();
+        }
+
+        UrlEntity url = optionalUrl.get();
+        if (!url.isActive() || isExpired(url)) {
+            return Optional.empty();
+        }
+
+        if (populateCache) {
+            cacheUrl(shortCode, url.getOriginalUrl(), url.getExpiresAt());
+        }
         return Optional.of(url.getOriginalUrl());
+    }
+
+    private String urlLockKey(String shortCode) {
+        return "url-lock:" + shortCode;
+    }
+
+    private String acquireUrlLock(String shortCode, boolean required) {
+        String key = urlLockKey(shortCode);
+        String token = UUID.randomUUID().toString();
+        long deadline = System.currentTimeMillis() + URL_LOCK_WAIT_MILLIS;
+
+        do {
+            try {
+                Boolean acquired = redisTemplate.opsForValue()
+                        .setIfAbsent(key, token, URL_LOCK_TTL);
+                if (Boolean.TRUE.equals(acquired)) {
+                    return token;
+                }
+            } catch (Exception e) {
+                log.warn("Unable to acquire URL lock for {}: {}", shortCode, e.getMessage());
+                if (required) {
+                    throw new IllegalStateException(
+                            "Unable to coordinate URL deletion; please retry", e);
+                }
+                return null;
+            }
+
+            if (System.currentTimeMillis() >= deadline) {
+                break;
+            }
+
+            try {
+                Thread.sleep(URL_LOCK_RETRY_MILLIS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                if (required) {
+                    throw new IllegalStateException("Interrupted while waiting for URL lock", e);
+                }
+                return null;
+            }
+        } while (true);
+
+        if (required) {
+            throw new IllegalStateException(
+                    "URL is busy; unable to safely delete it. Please retry.");
+        }
+        return null;
+    }
+
+    private void releaseUrlLock(String lockKey, String token) {
+        try {
+            redisTemplate.execute(RELEASE_LOCK_SCRIPT, List.of(lockKey), token);
+        } catch (Exception e) {
+            // The lock has a finite lease and will expire automatically.
+            log.warn("Unable to release URL lock {}: {}", lockKey, e.getMessage());
+        }
+    }
+
+    // For DB mutations, keep the distributed lock until the transaction has
+    // committed or rolled back. Releasing it inside the method would allow a
+    // cache miss to read the old committed row before the delete commits.
+    private void releaseUrlLockAfterTransaction(String lockKey, String token) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCompletion(int status) {
+                            releaseUrlLock(lockKey, token);
+                        }
+                    }
+            );
+        } else {
+            releaseUrlLock(lockKey, token);
+        }
+    }
+
+    private void validateOriginalUrl(String originalUrl) {
+        if (originalUrl == null || originalUrl.isBlank()) {
+            throw new IllegalArgumentException("Original URL is required");
+        }
+
+        if (originalUrl.length() > 2048) {
+            throw new IllegalArgumentException("URL cannot exceed 2048 characters");
+        }
+
+        try {
+            URI uri = new URI(originalUrl.trim());
+            String scheme = uri.getScheme();
+            if (scheme == null
+                    || !(scheme.equalsIgnoreCase("http")
+                    || scheme.equalsIgnoreCase("https"))
+                    || uri.getHost() == null
+                    || uri.getHost().isBlank()
+                    || uri.getRawUserInfo() != null
+                    || uri.getPort() > 65535) {
+                throw new IllegalArgumentException(
+                        "Please provide a valid HTTP or HTTPS URL");
+            }
+        } catch (java.net.URISyntaxException e) {
+            throw new IllegalArgumentException(
+                    "Please provide a valid HTTP or HTTPS URL", e);
+        }
     }
 
     private boolean isExpired(UrlEntity url) {
@@ -375,8 +512,9 @@ public class UrlShortenerService {
             return;
         }
 
-        url.setClickCount(url.getClickCount() + 1);
-        urlRepository.save(url);
+        // Atomic SQL increment prevents lost updates when multiple redirects
+        // for the same short code are recorded concurrently.
+        urlRepository.incrementClickCount(shortCode);
 
         ClickEventEntity clickEvent = new ClickEventEntity();
         clickEvent.setUrl(url);
@@ -576,22 +714,21 @@ public class UrlShortenerService {
     // Soft delete URL
     @Transactional
     public boolean deleteUrl(String shortCode) {
+        String lockKey = urlLockKey(shortCode);
+        String lockToken = acquireUrlLock(shortCode, true);
+        releaseUrlLockAfterTransaction(lockKey, lockToken);
 
-        Optional<UrlEntity> optionalUrl =
-                urlRepository.findByShortCode(shortCode);
-
+        Optional<UrlEntity> optionalUrl = urlRepository.findByShortCode(shortCode);
         if (optionalUrl.isEmpty()) {
             return false;
         }
 
         UrlEntity url = optionalUrl.get();
         url.setActive(false);
-
         urlRepository.save(url);
         deleteCacheUrl(shortCode);
 
         log.info("Deleted URL: {}", shortCode);
-
         return true;
     }
 
@@ -658,8 +795,11 @@ public class UrlShortenerService {
     // Soft delete only when the authenticated user owns the URL.
     @Transactional
     public boolean deleteUrl(String shortCode, String email) {
-        Optional<UrlEntity> optionalUrl = urlRepository.findByShortCode(shortCode);
+        String lockKey = urlLockKey(shortCode);
+        String lockToken = acquireUrlLock(shortCode, true);
+        releaseUrlLockAfterTransaction(lockKey, lockToken);
 
+        Optional<UrlEntity> optionalUrl = urlRepository.findByShortCode(shortCode);
         if (optionalUrl.isEmpty()) {
             return false;
         }

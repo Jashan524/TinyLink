@@ -9,6 +9,9 @@ import org.hibernate.annotations.CreationTimestamp;
 import java.time.LocalDateTime;
 
 @Entity
+@Table(uniqueConstraints = {
+        @UniqueConstraint(name = "uk_url_entity_short_code", columnNames = "short_code")
+})
 @Getter
 @Setter
 public class UrlEntity {
