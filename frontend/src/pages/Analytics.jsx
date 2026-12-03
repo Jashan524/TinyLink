@@ -8,7 +8,7 @@ import {
   MousePointerClick,
   CalendarDays,
   Check,
-  ExternalLink,
+  Copy,
   Clock3,
   Activity,
   Loader2,
@@ -220,6 +220,9 @@ function Analytics() {
     stats?.createdAt ??
     analytics?.createdAt;
 
+  const originalUrl =
+    stats?.originalUrl ??
+    analytics?.originalUrl;
 
   const maxClicks = Math.max(
     ...chartData.map((item) => item.clicks),
@@ -259,19 +262,24 @@ function Analytics() {
             </div>
 
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-xl font-extrabold text-slate-900">
                   {shortCode}
                 </p>
 
+                <p className="mt-1 break-all text-sm leading-relaxed text-slate-600">
+                  {originalUrl || "Original URL not available"}
+                </p>
               </div>
 
               <button
+                type="button"
                 onClick={copyShortUrl}
-                className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 sm:self-center"
+                className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-xl border border-blue-600 bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-md shadow-blue-200/60 transition duration-200 hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-lg hover:shadow-blue-200/70 active:translate-y-0 active:scale-[0.98] focus:outline-none focus:ring-4 focus:ring-blue-200 sm:self-center"
+                aria-label={copied ? "Short link copied" : "Copy shortened link"}
               >
-                {copied ? <Check size={16} /> : <ExternalLink size={16} />}
-                {copied ? "Copied" : "Copy link"}
+                {copied ? <Check size={17} strokeWidth={2.5} /> : <Copy size={17} strokeWidth={2.3} />}
+                <span>{copied ? "Copied!" : "Copy link"}</span>
               </button>
             </div>
           </div>
